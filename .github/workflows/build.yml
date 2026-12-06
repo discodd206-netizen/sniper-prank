@@ -37,11 +37,13 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA"/>\n    <application|' $M
           sed -i 's|android:label="[^"]*"|android:label="Sniper Prank"|' $M
 
-      - run: flutter pub get
+      - name: Install dependencies
+        run: flutter pub get
 
       - name: Disable Lint tasks
         run: |
-          cat >> android/build.gradle <<'EOF'
+          if [ -f android/build.gradle ]; then
+            cat >> android/build.gradle <<'EOF'
           subprojects {
               tasks.configureEach {
                   if (name.toLowerCase().contains("lint")) {
@@ -50,11 +52,30 @@ jobs:
               }
           }
           EOF
+          fi
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Clean previous builds
+        run: flutter clean
+
+      - name: Build APK
+        run: |
+          flutter pub get
+          flutter build apk --release || (
+            cd android
+            ./gradlew :app:assembleRelease
+          )
+
+      - name: Find and prepare APK
+        run: |
+          APK=$(find build android/app/build -type f -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK file was not generated"
+            exit 1
+          fi
+          cp "$APK" sniper-prank.apk
+          ls -lh sniper-prank.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: sniper-prank-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: sniper-prank.apk
